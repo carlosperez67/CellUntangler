@@ -80,6 +80,7 @@ def visualize_poincare(poincare_coordinates,
 
   if embedding_type == "discrete":
     # categories = np.unique(desired_obs_all)
+    desired_obs_all = desired_obs_all.astype('category')
     categories = desired_obs_all.cat.categories
     print(categories)
     if cat_colors is None:

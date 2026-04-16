@@ -193,26 +193,36 @@ class ModelVAE(torch.nn.Module):
             (sigma_square1, sigma_square[self.num_gene[0]:]), dim=-1)
         else:
             start = 0
-            mu = torch.tensor([])
-            sigma_square = torch.tensor([])
+            mu_list = []
+            sigma_square_list = []
             for i in range(0, len(self.mask)):
                 if i in self.component_subspaces:
-                    component_num_gene = self.num_gene[i]
-                    assert (start+component_num_gene) <= x.shape[-1]
-                    
+                    # FIX 1: Safely extract the native integer to prevent PyTorch assertion ambiguity
+                    component_num_gene = int(self.num_gene[i].item())
+
+                    # Added debug context in case of future matrix misalignment
+                    assert (start + component_num_gene) <= x.shape[-1], \
+                        f"Manifold Overflow: start={start}, genes={component_num_gene}, max={x.shape[-1]}"
+
                     if self.component_no_grads is not None and i in self.component_no_grads:
                         if epoch_num is not None:
                             if epoch_num >= self.config.start_z2_no_grad and epoch_num <= self.config.end_z2_no_grad:
                                 concat_z = self.create_concat_z_general(reparametrized, self.component_no_grads[i])
-                    mu_component, sigma_square_component = self.decode(concat_z * self.z_masks[i], self.batch, self.component_batch[i])
-                    
-                    mu_component = mu_component[:,start:start+component_num_gene]
-                    sigma_square_component = sigma_square_component[start:start+component_num_gene]
-                    
-                    mu = torch.cat((mu, mu_component), dim=-1)
-                    sigma_square = torch.cat((sigma_square, sigma_square_component), dim=-1)
-                    
+                    mu_component, sigma_square_component = self.decode(concat_z * self.z_masks[i], self.batch,
+                                                                       self.component_batch[i])
+
+                    mu_component = mu_component[:, start:start + component_num_gene]
+                    sigma_square_component = sigma_square_component[start:start + component_num_gene]
+
+                    # FIX 2: Append to list instead of concatenating to an empty 1D Tensor
+                    mu_list.append(mu_component)
+                    sigma_square_list.append(sigma_square_component)
+
                     start = start + component_num_gene
+
+            # Safely concatenate everything once the dimensions are uniform
+            mu = torch.cat(mu_list, dim=-1)
+            sigma_square = torch.cat(sigma_square_list, dim=-1)
                     
         concat_z_params = torch.cat(tuple(z_params[0] for z_params in all_z_params), dim=-1)
 
